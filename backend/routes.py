@@ -51,3 +51,71 @@ def parse_json(data):
 ######################################################################
 # INSERT CODE HERE
 ######################################################################
+@app.route("/health")
+def health():
+    return jsonify(dict(status="OK")), 200
+
+@app.route("/count")
+def count():
+    if songs_list:
+        return jsonify(count=len(songs_list)), 200
+
+    return {"message": "Internal server error"}, 500
+
+@app.route("/song")
+def songs():
+    all_songs = list(db.songs.find({}))
+
+    if all_songs:
+        return {"songs":parse_json(all_songs)}, 200
+    else:
+        return {"songs":[]}, 200
+
+@app.route("/song/<int:id>", methods=["GET"])
+def get_song_by_id(id):
+    song = db.songs.find_one({"id":id})
+
+    if not song:
+        return {"message": f"song with id {id} not found"}, 404
+
+    return parse_json(song), 200
+
+@app.route("/song", methods=["POST"])
+def create_song():
+    new_song = request.json
+
+    if db.songs.find_one({"id":new_song["id"]}):
+        return {"message":f"song with id {new_song['id']} already present"}, 302
+    
+    insert_id: InsertOneResult = db.songs.insert_one(new_song)
+    return {"inserted id" : parse_json(insert_id.inserted_id)}, 201
+
+@app.route("/song/<int:id>", methods=["PUT"])
+def update_song(id):
+    update = request.json
+    target  = db.songs.find_one({"id":id})
+
+    # invalid input -> 422
+    if not update:
+        return {"message": "Invalid input parameter."}, 422
+    # song not found -> 404
+    elif not target:
+        return {"message": "song not found"}, 404
+
+    updated_data = {"$set":update}
+    
+    # update unsuccessful -> 200
+    if db.songs.update_one({"id":id}, updated_data).modified_count == 0:
+        return {"message":"song found, but nothing updated"}, 200
+
+    # update successful -> 201
+    return parse_json(db.songs.find_one({"id":id})), 201
+
+@app.route("/song/<int:id>", methods=["DELETE"])
+def delete_song(id):
+    # deletion unsuccessful -> 404
+    if db.songs.delete_one({"id":id}).deleted_count == 0:
+        return {"message":"song not found"}, 404
+    
+    # deletion successful -> 204
+    return {}, 204
